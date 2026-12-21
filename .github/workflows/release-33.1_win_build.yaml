@@ -1,0 +1,79 @@
+name: release/33.1_win_build
+run-name: release/33.1_win_build
+
+on:
+  workflow_dispatch:
+    inputs:
+      architecture:
+        description: Windows architecture to build
+        required: true
+        default: both
+        type: choice
+        options:
+          - both
+          - x64
+          - arm64
+      configuration:
+        description: CMake build configuration
+        required: true
+        default: RelWithDebInfo
+        type: choice
+        options:
+          - RelWithDebInfo
+          - Release
+          - Debug
+          - MinSizeRel
+
+permissions:
+  contents: read
+
+jobs:
+  windows-build:
+    name: Windows ${{ matrix.architecture }}
+    runs-on: windows-2025-vs2026
+    strategy:
+      fail-fast: false
+      matrix:
+        architecture: [x64, arm64]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout release/33.1
+        if: ${{ inputs.architecture == 'both' || inputs.architecture == matrix.architecture }}
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: release/33.1
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Build OBS Studio
+        if: ${{ inputs.architecture == 'both' || inputs.architecture == matrix.architecture }}
+        uses: ./.github/actions/build-obs
+        env:
+          TWITCH_CLIENTID: ${{ secrets.TWITCH_CLIENT_ID }}
+          TWITCH_HASH: ${{ secrets.TWITCH_HASH }}
+          RESTREAM_CLIENTID: ${{ secrets.RESTREAM_CLIENTID }}
+          RESTREAM_HASH: ${{ secrets.RESTREAM_HASH }}
+          YOUTUBE_CLIENTID: ${{ secrets.YOUTUBE_CLIENTID }}
+          YOUTUBE_CLIENTID_HASH: ${{ secrets.YOUTUBE_CLIENTID_HASH }}
+          YOUTUBE_SECRET: ${{ secrets.YOUTUBE_SECRET }}
+          YOUTUBE_SECRET_HASH: ${{ secrets.YOUTUBE_SECRET_HASH }}
+          GPU_PRIORITY_VAL: ${{ secrets.GPU_PRIORITY_VAL }}
+        with:
+          target: ${{ matrix.architecture }}
+          config: ${{ inputs.configuration }}
+
+      - name: Package OBS Studio
+        if: ${{ inputs.architecture == 'both' || inputs.architecture == matrix.architecture }}
+        uses: ./.github/actions/package-obs
+        with:
+          target: ${{ matrix.architecture }}
+          config: ${{ inputs.configuration }}
+
+      - name: Upload Windows artifact
+        if: ${{ inputs.architecture == 'both' || inputs.architecture == matrix.architecture }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: obs-studio-windows-${{ matrix.architecture }}-${{ github.sha }}
+          path: ${{ github.workspace }}/build_${{ matrix.architecture }}/obs-studio-*-windows-${{ matrix.architecture }}.zip
